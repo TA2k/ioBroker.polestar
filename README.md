@@ -221,6 +221,10 @@ Use the following trigger in Blockly:
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+
+- (madjack84) Fix login: support the new Keycloak sign-in at auth.polestar.com (fixes "Failed to get login flow tokens")
+
 ### 1.0.3 (2026-05-26)
 
 - (TA2k) Adapt to Polestar API rename of `chargingStatus` → `chargingStatusV2` (state name and enum values kept stable for existing user scripts)

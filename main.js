@@ -9,6 +9,7 @@ const Json2iob = require('json2iob');
 const descriptions = require('./lib/descriptions.json');
 const states = require('./lib/states.json');
 const GrpcClient = require('./lib/grpcClient');
+const { polestarLogin } = require('./lib/polestarLogin');
 
 class Polestar extends utils.Adapter {
     constructor(options) {
@@ -95,78 +96,7 @@ class Polestar extends utils.Adapter {
 
     async login() {
         try {
-            const state = crypto.randomBytes(16).toString('hex');
-            const codeVerifier = this.generateRandomString();
-            const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
-
-            const authResponse = await this.requestClient({
-                method: 'get',
-                url: 'https://polestarid.eu.polestar.com/as/authorization.oauth2',
-                params: {
-                    client_id: 'l3oopkc_10',
-                    redirect_uri: 'https://www.polestar.com/sign-in-callback',
-                    response_type: 'code',
-                    scope: 'openid profile email customer:attributes customer:attributes:write',
-                    state,
-                    code_challenge: codeChallenge,
-                    code_challenge_method: 'S256',
-                    response_mode: 'query',
-                    acr_values: 'urn:volvoid:aal:bronze:any',
-                    language: 'de',
-                    market: 'de',
-                },
-                headers: {
-                    accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                },
-                maxRedirects: 0,
-                validateStatus: () => true,
-            });
-
-            const pathToken = authResponse.data.match(/action: "\/as\/([^/]+)\/resume/)?.[1];
-            if (!pathToken) {
-                this.log.error('Failed to get login flow tokens');
-                return;
-            }
-
-            const loginResponse = await this.requestClient({
-                method: 'post',
-                url: `https://polestarid.eu.polestar.com/as/${pathToken}/resume/as/authorization.ping`,
-                params: { client_id: 'l3oopkc_10' },
-                headers: {
-                    'content-type': 'application/x-www-form-urlencoded',
-                },
-                data: {
-                    'pf.username': this.config.email,
-                    'pf.pass': this.config.password,
-                },
-                maxRedirects: 0,
-                validateStatus: () => true,
-            });
-
-            let code = loginResponse.headers.location?.match(/code=([^&]+)/)?.[1];
-
-            // Handle Terms & Conditions acceptance
-            if (!code) {
-                const uid = loginResponse.headers.location?.match(/uid=([^&]+)/)?.[1];
-                if (uid) {
-                    this.log.info('Accepting updated Terms & Conditions...');
-                    const tcResponse = await this.requestClient({
-                        method: 'post',
-                        url: `https://polestarid.eu.polestar.com/as/${pathToken}/resume/as/authorization.ping`,
-                        params: { client_id: 'l3oopkc_10' },
-                        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-                        data: { 'pf.submit': true, subject: uid },
-                        maxRedirects: 0,
-                        validateStatus: () => true,
-                    });
-                    code = tcResponse.headers.location?.match(/code=([^&]+)/)?.[1];
-                }
-            }
-
-            if (!code) {
-                this.log.error('Login failed - check credentials');
-                return;
-            }
+            const { code, codeVerifier } = await polestarLogin(this.log, this.config.email, this.config.password);
 
             const tokenResponse = await this.requestClient({
                 method: 'post',
